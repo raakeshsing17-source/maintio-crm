@@ -1,0 +1,366 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DecisionLevel {
+  decision_maker
+  influencer
+  user
+  procurement
+  unknown
+}
+
+enum ContactStatus {
+  new
+  contacted
+  connected
+  interested
+  demo_scheduled
+  proposal_sent
+  negotiation
+  not_interested
+}
+
+enum InteractionType {
+  phone_call
+  whatsapp
+  email
+  linkedin
+  meeting
+  other
+}
+
+enum FollowUpPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum FollowUpStatus {
+  pending
+  completed
+  cancelled
+}
+
+enum OpportunityStage {
+  lead
+  qualified
+  contacted
+  interested
+  demo
+  proposal
+  negotiation
+  won
+  lost
+}
+
+enum OpportunityStatus {
+  open
+  won
+  lost
+  archived
+}
+
+enum CommunicationProvider {
+  whatsapp
+  telegram
+  email
+}
+
+enum CommunicationDirection {
+  outbound
+  inbound
+}
+
+enum CommunicationStatus {
+  draft
+  dry_run
+  queued
+  sent
+  delivered
+  received
+  failed
+}
+
+enum ActivityType {
+  company_created
+  company_updated
+  company_archived
+  company_restored
+  facility_created
+  facility_updated
+  prospect_queued
+  prospect_worked
+  data_exported
+  data_imported
+  communication_message_sent
+  communication_message_received
+  person_created
+  person_updated
+  person_archived
+  person_restored
+  interaction_logged
+  follow_up_created
+  follow_up_updated
+  follow_up_completed
+  follow_up_cancelled
+  opportunity_created
+  opportunity_updated
+  opportunity_stage_updated
+  opportunity_archived
+}
+
+model Company {
+  id             String                 @id @default(cuid())
+  parentCompanyId String?
+  name           String
+  website        String?
+  industry       String?
+  location       String?
+  notes          String?
+  isArchived     Boolean                @default(false)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  activities     Activity[]
+  childCompanies Company[]              @relation("CompanyHierarchy")
+  facilities     CompanyFacility[]
+  followUps      FollowUp[]
+  interactions   Interaction[]
+  messages       CommunicationMessage[]
+  opportunities  Opportunity[]
+  parentCompany  Company?               @relation("CompanyHierarchy", fields: [parentCompanyId], references: [id], onDelete: SetNull)
+  people         Person[]
+
+  @@index([parentCompanyId])
+  @@index([name])
+  @@index([industry])
+  @@index([location])
+}
+
+model CompanyFacility {
+  id                   String   @id @default(cuid())
+  companyId            String
+  name                 String
+  location             String?
+  implementationStatus String   @default("not_started")
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([implementationStatus])
+}
+
+model ImportBatch {
+  id           String   @id @default(cuid())
+  filename     String?
+  source       String?
+  rowCount     Int      @default(0)
+  queuedCount  Int      @default(0)
+  skippedCount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model ProspectQueueItem {
+  id              String    @id @default(cuid())
+  importBatchId   String?
+  source          String?
+  batchDate       DateTime?
+  selectedForDate DateTime?
+  selectedAt      DateTime?
+  selectedOrder   Int?
+  callLaterAt     DateTime?
+  duplicateType   String?
+  duplicateId     String?
+  duplicateReason String?
+  companyName     String
+  contactName     String?
+  email           String?
+  phone           String?
+  phoneNumbers    String[]  @default([])
+  designation     String?
+  industry        String?
+  location        String?
+  notes           String?
+  status          String    @default("queued")
+  workedAt        DateTime?
+  companyId       String?
+  personId        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([importBatchId])
+  @@index([batchDate])
+  @@index([selectedForDate])
+  @@index([callLaterAt])
+  @@index([status])
+  @@index([companyName])
+  @@index([createdAt])
+}
+
+model CommunicationMessage {
+  id                String                 @id @default(cuid())
+  provider          CommunicationProvider
+  direction         CommunicationDirection
+  status            CommunicationStatus    @default(queued)
+  to                String?
+  from              String?
+  subject           String?
+  body              String
+  providerMessageId String?
+  providerPayload   Json?
+  errorMessage      String?
+  companyId         String?
+  personId          String?
+  sentAt            DateTime?
+  receivedAt        DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  company           Company?               @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  person            Person?                @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([provider])
+  @@index([direction])
+  @@index([status])
+  @@index([companyId])
+  @@index([personId])
+  @@index([createdAt])
+  @@index([providerMessageId])
+}
+
+model Person {
+  id            String                 @id @default(cuid())
+  companyId     String
+  name          String
+  designation   String?
+  department    String?
+  phone         String?
+  phoneNumbers  String[]               @default([])
+  whatsapp      String?
+  email         String?
+  linkedin      String?
+  decisionLevel DecisionLevel          @default(unknown)
+  contactStatus ContactStatus          @default(new)
+  notes         String?
+  isArchived    Boolean                @default(false)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  activities    Activity[]
+  company       Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  followUps     FollowUp[]
+  interactions  Interaction[]
+  messages      CommunicationMessage[]
+  opportunities Opportunity[]           @relation("OpportunityMainPerson")
+
+  @@index([companyId])
+  @@index([name])
+  @@index([designation])
+  @@index([email])
+  @@index([phone])
+}
+
+model Interaction {
+  id         String          @id @default(cuid())
+  companyId  String
+  personId   String?
+  date       DateTime
+  type       InteractionType
+  subject    String?
+  notes      String?
+  outcome    String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  activities Activity[]
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  followUps  FollowUp[]
+  person     Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([personId])
+  @@index([date])
+  @@index([type])
+}
+
+model FollowUp {
+  id             String           @id @default(cuid())
+  companyId      String
+  personId       String?
+  interactionId  String?
+  actionRequired String
+  dueDate        DateTime
+  priority       FollowUpPriority @default(medium)
+  status         FollowUpStatus   @default(pending)
+  notes          String?
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  activities     Activity[]
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  interaction    Interaction?     @relation(fields: [interactionId], references: [id], onDelete: SetNull)
+  person         Person?          @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([personId])
+  @@index([dueDate])
+  @@index([priority])
+  @@index([status])
+}
+
+model Opportunity {
+  id                String            @id @default(cuid())
+  companyId         String
+  mainPersonId      String?
+  productService    String
+  dealValue         Decimal?          @db.Decimal(12, 2)
+  currency          String            @default("INR")
+  stage             OpportunityStage  @default(lead)
+  probability       Int               @default(10)
+  expectedCloseDate DateTime?
+  notes             String?
+  status            OpportunityStatus @default(open)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  activities        Activity[]
+  company           Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  mainPerson        Person?           @relation("OpportunityMainPerson", fields: [mainPersonId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([mainPersonId])
+  @@index([stage])
+  @@index([status])
+}
+
+model Activity {
+  id            String       @id @default(cuid())
+  type          ActivityType
+  title         String
+  description   String?
+  companyId     String?
+  personId      String?
+  interactionId String?
+  followUpId    String?
+  opportunityId String?
+  createdAt     DateTime     @default(now())
+  company       Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  followUp      FollowUp?    @relation(fields: [followUpId], references: [id], onDelete: SetNull)
+  interaction   Interaction? @relation(fields: [interactionId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  person        Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([personId])
+  @@index([createdAt])
+  @@index([type])
+}
+
+
+

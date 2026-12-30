@@ -1,0 +1,1 @@
+ALTER TABLE "ProspectQueueItem" ALTER COLUMN "updatedAt" DROP DEFAULT;
